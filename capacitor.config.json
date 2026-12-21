@@ -1,0 +1,9 @@
+{
+  "appId": "pl.faller.falleros",
+  "appName": "Faller'OS",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#1a0b2e"
+  }
+}

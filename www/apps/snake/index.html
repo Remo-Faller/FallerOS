@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jazda Po Kablach</title>
+<style>
+  :root {
+    --bg: #0b0620;
+    --bg2: #140a33;
+    --pink: #ff2fb3;
+    --purple: #8a3dff;
+    --cyan: #22e4ff;
+    --sun: #ffb347;
+    --text: #e8e6ff;
+    --muted: #9a92c9;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(ellipse at 50% 120%, #3a0f5c 0%, var(--bg2) 45%, var(--bg) 100%);
+    color: var(--text);
+    font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+    display: flex; flex-direction: column;
+    overflow: hidden; user-select: none;
+  }
+  header {
+    display: flex; align-items: center; gap: 18px;
+    padding: 10px 16px;
+    border-bottom: 1px solid rgba(138, 61, 255, .35);
+    background: rgba(10, 5, 30, .6);
+  }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .5px; }
+  .logo svg { width: 26px; height: 22px; }
+  .logo span b { color: var(--cyan); font-weight: 400; }
+  .hud { display: flex; gap: 18px; margin-left: auto; font-size: 13px; color: var(--muted); }
+  .hud strong { color: var(--text); font-size: 16px; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .hud .lvl strong { color: var(--cyan); }
+  .btn {
+    background: transparent; color: var(--text);
+    border: 1px solid rgba(232, 230, 255, .35); border-radius: 6px;
+    padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn.primary {
+    border: 0; padding: 10px 22px; font-size: 15px; font-weight: 600;
+    background: linear-gradient(90deg, var(--pink), var(--purple) 55%, var(--cyan));
+    box-shadow: 0 0 18px rgba(255, 47, 179, .45);
+  }
+  .btn.primary:hover { color: #fff; filter: brightness(1.12); }
+  main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 14px; min-height: 0; }
+  .stage { position: relative; }
+  canvas {
+    display: block; outline: none; border-radius: 10px;
+    box-shadow: 0 0 0 1px rgba(34, 228, 255, .35), 0 0 30px rgba(138, 61, 255, .35);
+  }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; gap: 12px;
+    background: rgba(8, 4, 24, .72); border-radius: 10px; backdrop-filter: blur(2px);
+  }
+  .overlay.hidden { display: none; }
+  .overlay h1 {
+    margin: 0; font-size: clamp(28px, 5vw, 52px); font-weight: 800; letter-spacing: 1px;
+    background: linear-gradient(180deg, #fff 10%, var(--pink) 60%, var(--purple));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 12px rgba(255, 47, 179, .55));
+  }
+  .overlay h2 { margin: 0; font-size: 26px; color: var(--pink); text-shadow: 0 0 12px var(--pink); }
+  .overlay .sub { color: var(--cyan); font-size: 14px; letter-spacing: 3px; text-transform: uppercase; }
+  .overlay p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .overlay kbd {
+    border: 1px solid rgba(232, 230, 255, .35); border-radius: 4px; padding: 0 5px;
+    font-family: inherit; font-size: 12px; color: var(--text);
+  }
+  .options { display: flex; gap: 10px; font-size: 13px; color: var(--muted); align-items: center; }
+  .options label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .legend { display: flex; gap: 18px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 26 22" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#ff2fb3"/><stop offset=".55" stop-color="#8a3dff"/><stop offset="1" stop-color="#22e4ff"/>
+      </linearGradient></defs>
+      <path d="M6 0h20l-3 5H3z M4 8h15l-3 5H1z M2 16h8l-3 6H-1z" fill="url(#lg)"/>
+    </svg>
+    <span>Jazda Po Kablach <b>· Faller'OS</b></span>
+  </div>
+  <div class="hud">
+    <div>Wynik<strong id="score">0</strong></div>
+    <div>Rekord<strong id="best">0</strong></div>
+    <div class="lvl">Poziom<strong id="level">1</strong></div>
+  </div>
+  <button class="btn" id="muteBtn" title="Dźwięk (M)">Dźwięk: wł.</button>
+  <button class="btn" id="pauseBtn" title="Pauza (P)">Pauza</button>
+</header>
+
+<main>
+  <div class="stage" id="stage">
+    <canvas id="board"></canvas>
+
+    <div class="overlay" id="startScreen">
+      <div class="sub">ライディング・ケーブル</div>
+      <h1>Jazda Po Kablach</h1>
+      <p>Prowadź kabel po płycie głównej i zbieraj pakiety danych.<br>
+         Nie wjedź w siebie, w ścianę ani w zwarcie.</p>
+      <div class="legend">
+        <span><i style="background:#22e4ff;box-shadow:0 0 6px #22e4ff"></i>pakiet +10</span>
+        <span><i style="background:#ffb347;box-shadow:0 0 6px #ffb347"></i>turbo +50</span>
+        <span><i style="background:#ff3b3b;box-shadow:0 0 6px #ff3b3b"></i>zwarcie</span>
+      </div>
+      <div class="options">
+        <label><input type="checkbox" id="wrapOpt"> Przechodzenie przez ściany</label>
+      </div>
+      <button class="btn primary" id="startBtn">Start</button>
+      <p><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> lub <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>P</kbd> pauza · <kbd>M</kbd> dźwięk · przesuń palcem na ekranie dotykowym</p>
+    </div>
+
+    <div class="overlay hidden" id="pauseScreen">
+      <h2>Pauza</h2>
+      <p>Naciśnij <kbd>P</kbd> lub <kbd>Spacja</kbd>, aby jechać dalej.</p>
+    </div>
+
+    <div class="overlay hidden" id="overScreen">
+      <h2 id="overTitle">Zwarcie!</h2>
+      <p id="overText"></p>
+      <button class="btn primary" id="againBtn">Jeszcze raz</button>
+      <p><kbd>Spacja</kbd> lub <kbd>Enter</kbd></p>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---- Settings ---------------------------------------------------------
+  const COLS = 28, ROWS = 18;
+  const BASE_TICK = 140;          // ms per step at level 1
+  const MIN_TICK = 60;
+  const FOOD_PER_LEVEL = 5;
+  const BONUS_LIFETIME = 6000;    // ms
+  const STORAGE_KEY = 'fallerOS.jazdaPoKablach.best';
+
+  const COLORS = {
+    pink: '#ff2fb3', purple: '#8a3dff', cyan: '#22e4ff',
+    sun: '#ffb347', danger: '#ff3b3b', trace: 'rgba(138, 61, 255, 0.22)',
+    pad: 'rgba(34, 228, 255, 0.18)', grid: 'rgba(255, 47, 179, 0.05)'
+  };
+
+  // ---- DOM --------------------------------------------------------------
+  const $ = id => document.getElementById(id);
+  const canvas = $('board'), ctx = canvas.getContext('2d');
+  const ui = {
+    score: $('score'), best: $('best'), level: $('level'),
+    start: $('startScreen'), pause: $('pauseScreen'), over: $('overScreen'),
+    overTitle: $('overTitle'), overText: $('overText'),
+    wrap: $('wrapOpt'), mute: $('muteBtn'), pauseBtn: $('pauseBtn')
+  };
+
+  // ---- State ------------------------------------------------------------
+  let cell = 24, dpr = 1;
+  let bgLayer = null;
+  let state = 'menu';             // menu | play | pause | over
+  let snake, prevTail, dir, queue, food, bonus, hazards;
+  let score, level, eaten, tickMs, acc, lastTime, wrap;
+  let best = Number(localStorage.getItem(STORAGE_KEY) || 0);
+  let muted = false;
+  let sparks = [];                // particles
+  ui.best.textContent = best;
+
+  // ---- Sizing -----------------------------------------------------------
+  function resize() {
+    const main = document.querySelector('main');
+    const availW = main.clientWidth - 28, availH = main.clientHeight - 28;
+    cell = Math.max(10, Math.floor(Math.min(availW / COLS, availH / ROWS)));
+    dpr = window.devicePixelRatio || 1;
+    const w = COLS * cell, h = ROWS * cell;
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    buildBackground();
+    draw(1);
+  }
+
+  // Circuit board: random orthogonal traces with solder pads, drawn once.
+  let traceSeed = 7;
+  function rand() { traceSeed = (traceSeed * 16807) % 2147483647; return (traceSeed - 1) / 2147483646; }
+  function buildBackground() {
+    traceSeed = 7;
+    const w = COLS * cell, h = ROWS * cell;
+    bgLayer = document.createElement('canvas');
+    bgLayer.width = canvas.width; bgLayer.height = canvas.height;
+    const g = bgLayer.getContext('2d');
+    g.scale(dpr, dpr);
+
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#0d0828'); grad.addColorStop(1, '#1a0b38');
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+
+    g.strokeStyle = COLORS.grid; g.lineWidth = 1;
+    for (let x = 0; x <= COLS; x++) { g.beginPath(); g.moveTo(x * cell + .5, 0); g.lineTo(x * cell + .5, h); g.stroke(); }
+    for (let y = 0; y <= ROWS; y++) { g.beginPath(); g.moveTo(0, y * cell + .5); g.lineTo(w, y * cell + .5); g.stroke(); }
+
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (let i = 0; i < 26; i++) {
+      let x = Math.floor(rand() * COLS), y = Math.floor(rand() * ROWS);
+      const pts = [[x, y]];
+      let horizontal = rand() < .5;
+      for (let s = 0; s < 3; s++) {
+        const len = 2 + Math.floor(rand() * 6) * (rand() < .5 ? -1 : 1);
+        if (horizontal) x = Math.min(COLS - 1, Math.max(0, x + len)); else y = Math.min(ROWS - 1, Math.max(0, y + len));
+        pts.push([x, y]); horizontal = !horizontal;
+      }
+      g.strokeStyle = COLORS.trace; g.lineWidth = Math.max(1.5, cell * .09);
+      g.beginPath();
+      pts.forEach(([px, py], k) => { const cx = (px + .5) * cell, cy = (py + .5) * cell; k ? g.lineTo(cx, cy) : g.moveTo(cx, cy); });
+      g.stroke();
+      g.fillStyle = COLORS.pad;
+      for (const [px, py] of [pts[0], pts[pts.length - 1]]) {
+        g.beginPath(); g.arc((px + .5) * cell, (py + .5) * cell, cell * .16, 0, Math.PI * 2); g.fill();
+      }
+    }
+  }
+
+  // ---- Game logic -------------------------------------------------------
+  const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+  function reset() {
+    const cy = Math.floor(ROWS / 2);
+    snake = [[6, cy], [5, cy], [4, cy], [3, cy]];
+    prevTail = [2, cy];
+    dir = DIRS.right; queue = [];
+    score = 0; level = 1; eaten = 0;
+    tickMs = BASE_TICK; acc = 0;
+    bonus = null; hazards = []; sparks = [];
+    wrap = ui.wrap.checked;
+    food = freeCell();
+    updateHud();
+  }
+
+  const key = ([x, y]) => x + ',' + y;
+  function occupied() {
+    const s = new Set(snake.map(key));
+    if (food) s.add(key(food));
+    if (bonus) s.add(key(bonus.pos));
+    hazards.forEach(h => s.add(key(h)));
+    return s;
+  }
+  function freeCell(keepAwayFromHead = 0) {
+    const occ = occupied(), head = snake[0];
+    for (let tries = 0; tries < 500; tries++) {
+      const c = [Math.floor(Math.random() * COLS), Math.floor(Math.random() * ROWS)];
+      if (occ.has(key(c))) continue;
+      if (keepAwayFromHead && Math.abs(c[0] - head[0]) + Math.abs(c[1] - head[1]) < keepAwayFromHead) continue;
+      return c;
+    }
+    return null;
+  }
+
+  function step() {
+    if (queue.length) dir = queue.shift();
+    let nx = snake[0][0] + dir[0], ny = snake[0][1] + dir[1];
+    if (wrap) { nx = (nx + COLS) % COLS; ny = (ny + ROWS) % ROWS; }
+    else if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) return gameOver('Kabel wypadł z płyty.');
+
+    const next = [nx, ny];
+    const grows = food && nx === food[0] && ny === food[1];
+    // The tail moves away this step unless we grow, so it is safe to enter.
+    const body = grows ? snake : snake.slice(0, -1);
+    if (body.some(([x, y]) => x === nx && y === ny)) return gameOver('Kabel się zaplątał.');
+    if (hazards.some(([x, y]) => x === nx && y === ny)) return gameOver('Wjechałeś w zwarcie.');
+
+    snake.unshift(next);
+    if (grows) {
+      score += 10 * level; eaten++;
+      prevTail = snake[snake.length - 1]; // tail stays put while growing
+      burst(food, COLORS.cyan); sfx('eat');
+      if (eaten % FOOD_PER_LEVEL === 0) levelUp();
+      food = freeCell();
+      if (!bonus && Math.random() < .25) bonus = { pos: freeCell(), until: performance.now() + BONUS_LIFETIME };
+    } else {
+      prevTail = snake.pop();
+    }
+    if (bonus && nx === bonus.pos[0] && ny === bonus.pos[1]) {
+      score += 50 * level; burst(bonus.pos, COLORS.sun); sfx('bonus');
+      bonus = null;
+    }
+    updateHud();
+  }
+
+  function levelUp() {
+    level++;
+    tickMs = Math.max(MIN_TICK, BASE_TICK - (level - 1) * 10);
+    // From level 3 on, a short circuit appears each level (guess at difficulty curve).
+    if (level >= 3) { const h = freeCell(5); if (h) hazards.push(h); }
+    sfx('level');
+  }
+
+  function gameOver(reason) {
+    state = 'over';
+    sfx('over');
+    burst(snake[0], COLORS.danger, 30);
+    const record = score > best;
+    if (record) { best = score; localStorage.setItem(STORAGE_KEY, best); }
+    ui.overTitle.textContent = record ? 'Nowy rekord!' : 'Zwarcie!';
+    ui.overText.innerHTML = `${reason}<br>Wynik: <b>${score}</b> · Poziom: <b>${level}</b> · Długość kabla: <b>${snake.length}</b>`;
+    updateHud();
+    show(ui.over);
+  }
+
+  function updateHud() {
+    ui.score.textContent = score; ui.best.textContent = best; ui.level.textContent = level;
+  }
+
+  // ---- Particles --------------------------------------------------------
+  function burst([x, y], color, n = 14) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = .04 + Math.random() * .12;
+      sparks.push({ x: x + .5, y: y + .5, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, color });
+    }
+  }
+  function updateSparks(dt) {
+    for (const s of sparks) { s.x += s.vx * dt / 16; s.y += s.vy * dt / 16; s.life -= dt / 600; }
+    sparks = sparks.filter(s => s.life > 0);
+  }
+
+  // ---- Drawing ----------------------------------------------------------
+  function lerpColor(a, b, t) {
+    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    const r = (pa >> 16) + ((pb >> 16) - (pa >> 16)) * t;
+    const g = ((pa >> 8) & 255) + (((pb >> 8) & 255) - ((pa >> 8) & 255)) * t;
+    const bl = (pa & 255) + ((pb & 255) - (pa & 255)) * t;
+    return `rgb(${r | 0},${g | 0},${bl | 0})`;
+  }
+  // Pink at the plug, through purple, to cyan at the end, like the Faller'OS logo.
+  function cableColor(t) { return t < .5 ? lerpColor(COLORS.pink, COLORS.purple, t * 2) : lerpColor(COLORS.purple, COLORS.cyan, (t - .5) * 2); }
+
+  const adjacent = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
+  const lerp = (a, b, t) => adjacent(a, b) ? [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] : b;
+
+  function drawCable(t) {
+    // Smooth movement: the plug slides toward its new cell, the tail slides off its old one.
+    const pts = snake.map(p => [...p]);
+    pts[0] = lerp(snake[1], snake[0], t);
+    const tail = lerp(prevTail, snake[snake.length - 1], t);
+    pts.push(tail);
+    const n = pts.length;
+    const P = ([x, y]) => [(x + .5) * cell, (y + .5) * cell];
+
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const pass of [0, 1, 2]) {
+      for (let i = n - 1; i > 0; i--) {
+        const a = pts[i], b = pts[i - 1];
+        if (Math.abs(a[0] - b[0]) > 1 || Math.abs(a[1] - b[1]) > 1) continue; // wrapped edge
+        const [ax, ay] = P(a), [bx, by] = P(b);
+        const col = cableColor(i / n);
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+        if (pass === 0) { ctx.strokeStyle = col; ctx.lineWidth = cell * .62; ctx.shadowColor = col; ctx.shadowBlur = cell * .7; ctx.globalAlpha = .55; }
+        if (pass === 1) { ctx.strokeStyle = col; ctx.lineWidth = cell * .5; ctx.shadowBlur = 0; ctx.globalAlpha = 1; }
+        if (pass === 2) { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = cell * .1; }
+        ctx.stroke();
+      }
+    }
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    drawPlug(P(pts[0]), dir);
+  }
+
+  function drawPlug([x, y], d) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(d[1], d[0]));
+    const s = cell;
+    // Prongs
+    ctx.fillStyle = '#ffe9a8'; ctx.shadowColor = COLORS.sun; ctx.shadowBlur = s * .4;
+    ctx.fillRect(s * .3, -s * .2, s * .28, s * .08);
+    ctx.fillRect(s * .3, s * .12, s * .28, s * .08);
+    // Body
+    ctx.shadowColor = COLORS.pink; ctx.shadowBlur = s * .6;
+    const grad = ctx.createLinearGradient(-s * .3, 0, s * .35, 0);
+    grad.addColorStop(0, COLORS.pink); grad.addColorStop(1, '#ff8ad8');
+    ctx.fillStyle = grad;
+    roundRect(-s * .32, -s * .34, s * .66, s * .68, s * .14); ctx.fill();
+    // LED
+    ctx.shadowBlur = s * .3; ctx.shadowColor = COLORS.cyan; ctx.fillStyle = COLORS.cyan;
+    ctx.beginPath(); ctx.arc(-s * .05, 0, s * .08, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  function drawPacket([gx, gy], color, now, label) {
+    const x = (gx + .5) * cell, y = (gy + .5) * cell;
+    const pulse = 1 + Math.sin(now / 180) * .08;
+    const r = cell * .32 * pulse;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(Math.PI / 4);
+    ctx.shadowColor = color; ctx.shadowBlur = cell * .8;
+    ctx.fillStyle = color; ctx.fillRect(-r, -r, r * 2, r * 2);
+    ctx.restore();
+    ctx.fillStyle = '#0b0620';
+    ctx.font = `700 ${Math.round(cell * .3)}px ui-monospace, monospace`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y + 1);
+  }
+
+  function drawHazard([gx, gy], now) {
+    const x = (gx + .5) * cell, y = (gy + .5) * cell;
+    ctx.save();
+    ctx.shadowColor = COLORS.danger; ctx.shadowBlur = cell * (.5 + Math.random() * .5);
+    ctx.strokeStyle = COLORS.danger; ctx.lineWidth = Math.max(1.5, cell * .08);
+    ctx.beginPath(); ctx.arc(x, y, cell * .3, 0, Math.PI * 2); ctx.stroke();
+    // Crackling spark
+    ctx.strokeStyle = '#ffd0d0';
+    ctx.beginPath();
+    let px = x - cell * .25, py = y;
+    ctx.moveTo(px, py);
+    for (let i = 1; i <= 4; i++) { px = x - cell * .25 + i * cell * .125; py = y + (Math.random() - .5) * cell * .35; ctx.lineTo(px, py); }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function draw(t, now = performance.now()) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, COLS * cell, ROWS * cell);
+    if (bgLayer) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bgLayer, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    if (!snake) return;
+
+    hazards.forEach(h => drawHazard(h, now));
+    if (food) drawPacket(food, COLORS.cyan, now, '01');
+    if (bonus) {
+      const left = bonus.until - now;
+      if (left > 1500 || Math.floor(now / 120) % 2) drawPacket(bonus.pos, COLORS.sun, now, '⚡');
+    }
+    drawCable(Math.min(1, t));
+
+    for (const s of sparks) {
+      ctx.globalAlpha = Math.max(0, s.life);
+      ctx.fillStyle = s.color; ctx.shadowColor = s.color; ctx.shadowBlur = 8;
+      ctx.fillRect(s.x * cell - 2, s.y * cell - 2, 4, 4);
+    }
+    ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  }
+
+  // ---- Loop -------------------------------------------------------------
+  function frame(now) {
+    const dt = Math.min(100, now - (lastTime || now));
+    lastTime = now;
+    if (state === 'play') {
+      acc += dt;
+      while (acc >= tickMs && state === 'play') { acc -= tickMs; step(); }
+      if (bonus && now > bonus.until) bonus = null;
+    }
+    updateSparks(dt);
+    draw(state === 'play' ? acc / tickMs : 1, now);
+    requestAnimationFrame(frame);
+  }
+
+  // ---- Sound (tiny WebAudio beeps) -------------------------------------
+  let audio = null;
+  function sfx(kind) {
+    if (muted) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const notes = { eat: [880, 1320], bonus: [660, 990, 1320, 1760], level: [523, 659, 784, 1047], over: [330, 220, 147] }[kind];
+      notes.forEach((f, i) => {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = kind === 'over' ? 'sawtooth' : 'square';
+        o.frequency.value = f;
+        const t0 = audio.currentTime + i * .07;
+        g.gain.setValueAtTime(.06, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + .12);
+        o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0 + .13);
+      });
+    } catch (e) { /* audio unavailable */ }
+  }
+
+  // ---- Controls ---------------------------------------------------------
+  function show(el) { [ui.start, ui.pause, ui.over].forEach(o => o.classList.toggle('hidden', o !== el)); }
+
+  function start() { reset(); state = 'play'; acc = 0; show(null); ui.pauseBtn.textContent = 'Pauza'; canvas.focus(); }
+  function togglePause() {
+    if (state === 'play') { state = 'pause'; show(ui.pause); ui.pauseBtn.textContent = 'Wznów'; }
+    else if (state === 'pause') { state = 'play'; show(null); ui.pauseBtn.textContent = 'Pauza'; }
+  }
+  function toggleMute() { muted = !muted; ui.mute.textContent = muted ? 'Dźwięk: wył.' : 'Dźwięk: wł.'; }
+
+  function turn(d) {
+    if (state !== 'play') return;
+    const last = queue.length ? queue[queue.length - 1] : dir;
+    if (d === last || (d[0] === -last[0] && d[1] === -last[1])) return;
+    if (queue.length < 2) queue.push(d);
+  }
+
+  const KEYMAP = {
+    ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+    ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right'
+  };
+  window.addEventListener('keydown', e => {
+    if (KEYMAP[e.code]) { e.preventDefault(); turn(DIRS[KEYMAP[e.code]]); return; }
+    if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); return; }
+    if (e.code === 'KeyM') { toggleMute(); return; }
+    if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault();
+      if (state === 'menu' || state === 'over') start(); else togglePause();
+    }
+  });
+
+  let touchStart = null;
+  canvas.addEventListener('touchstart', e => { const t = e.touches[0]; touchStart = [t.clientX, t.clientY]; }, { passive: true });
+  canvas.addEventListener('touchend', e => {
+    if (!touchStart) return;
+    const t = e.changedTouches[0], dx = t.clientX - touchStart[0], dy = t.clientY - touchStart[1];
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > 20) turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? DIRS.right : DIRS.left) : (dy > 0 ? DIRS.down : DIRS.up));
+    touchStart = null;
+  });
+
+  $('startBtn').onclick = start;
+  $('againBtn').onclick = start;
+  ui.pauseBtn.onclick = togglePause;
+  ui.mute.onclick = toggleMute;
+  // Pause when the Faller'OS window loses focus (e.g. user clicks another app).
+  window.addEventListener('blur', () => { if (state === 'play') togglePause(); });
+
+  // Read-only peek for the Faller'OS shell and for tests.
+  window.JazdaPoKablach = { get info() { return { state, score, level, length: snake.length, head: snake[0], dir, food, bonus, hazards }; } };
+
+  // Inside a Faller'OS window the title bar already names the app.
+  if (window.self !== window.top) document.querySelector('.logo').style.visibility = 'hidden';
+
+  canvas.tabIndex = 0;
+  window.addEventListener('resize', resize);
+  reset();
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

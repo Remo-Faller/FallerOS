@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Faller'OS</title>
+  <meta name="claude:search" content="A simulated desktop operating system in the browser with a synthwave look: neon sun, grid and mountains wallpaper. Open draggable windows from desktop icons and a dock, browse folders in the Pliki file manager, and visit pages in a tabbed web browser. Interface in Polish, with light and dark themes.">
+  <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="dark">
+  <!-- Tapeta (rysowana w CSS/SVG) -->
+  <div id="wallpaper" aria-hidden="true">
+    <div class="sky"></div>
+    <div class="sun"></div>
+    <svg class="mountains" viewBox="0 0 1600 300" preserveAspectRatio="none">
+      <polygon points="0,300 0,170 120,90 230,160 330,60 470,180 560,120 680,240 740,300" />
+      <polygon points="860,300 920,230 1020,120 1130,170 1250,50 1370,150 1480,90 1600,160 1600,300" />
+    </svg>
+    <div class="grid"></div>
+    <div class="wall-logo">
+      <img src="img/logo.svg" alt="">
+      <div class="wall-name">Faller<span>'OS</span></div>
+      <div class="wall-tagline">シンプル。高速。あなたのために。</div>
+    </div>
+  </div>
+
+  <!-- Górny pasek -->
+  <header id="topbar">
+    <button class="tb-brand" id="launcherBtnTop" title="Aplikacje">
+      <img src="img/logo.svg" alt=""> <span>Faller Desktop</span>
+    </button>
+    <div class="tb-spacer"></div>
+    <div class="tb-clock" id="clock">--:--</div>
+    <div class="tb-right">
+      <span class="tb-icon" aria-hidden="true">☀</span>
+      <button class="toggle" id="themeToggle" role="switch" aria-checked="true" title="Jasny / ciemny motyw">
+        <span class="knob"></span><span class="toggle-label">Dark</span>
+      </button>
+      <div class="popwrap">
+        <button class="tb-btn" id="volumeBtn" title="Głośność">🔊</button>
+        <div class="popover" id="volumePop" hidden>
+          <label>Głośność <span id="volVal">70</span>%</label>
+          <input type="range" id="volume" min="0" max="100" value="70">
+        </div>
+      </div>
+      <div class="popwrap">
+        <button class="tb-btn" id="powerBtn" title="Zasilanie">⏻</button>
+        <div class="popover menu" id="powerPop" hidden>
+          <button data-power="lock">🔒 Zablokuj</button>
+          <button data-power="restart">↻ Uruchom ponownie</button>
+          <button data-power="off">⏻ Wyłącz</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Ikony na pulpicie (lewa kolumna) -->
+  <nav id="desktop-icons"></nav>
+
+  <!-- Okna -->
+  <main id="windows"></main>
+
+  <!-- Dok -->
+  <footer id="dock"></footer>
+
+  <!-- Menu aplikacji -->
+  <div id="launcher" hidden>
+    <div class="launcher-panel">
+      <input type="search" id="launcherSearch" placeholder="Szukaj aplikacji…">
+      <div class="launcher-grid" id="launcherGrid"></div>
+    </div>
+  </div>
+
+  <!-- Ekran wyłączenia / blokady -->
+  <div id="powerScreen" hidden>
+    <div class="power-inner">
+      <img src="img/logo.svg" alt="">
+      <p id="powerMsg">Faller'OS został wyłączony.</p>
+      <small>Kliknij, aby włączyć</small>
+    </div>
+  </div>
+
+  <script src="js/fs.js"></script>
+  <script src="js/wm.js"></script>
+  <script src="js/apps/files.js"></script>
+  <script src="js/apps/browser.js"></script>
+  <script src="js/apps/terminal.js"></script>
+  <script src="js/apps/snake.js"></script>
+  <script src="js/apps/viewer.js"></script>
+  <script src="js/apps/player.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

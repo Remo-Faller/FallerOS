@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Odtwarzacz</title>
+<style>
+  :root { --bg: #0b0620; --panel: rgba(16, 9, 40, .85); --pink: #ff2fb3; --purple: #8a3dff; --cyan: #22e4ff; --sun: #ffb347; --text: #e8e6ff; --muted: #9a92c9; --line: rgba(138, 61, 255, .3); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font-family: "Segoe UI", "Inter", system-ui, sans-serif; display: flex; overflow: hidden; user-select: none; }
+  aside { width: 230px; flex: none; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+  aside h3 { margin: 0; padding: 12px 14px 8px; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  #list { list-style: none; margin: 0; padding: 0 6px; overflow-y: auto; flex: 1; }
+  #list li { padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  #list li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #list li:hover { background: rgba(138, 61, 255, .18); }
+  #list li.active { background: linear-gradient(90deg, rgba(255, 47, 179, .3), rgba(138, 61, 255, .15)); color: #fff; }
+  #list li i { font-style: normal; color: var(--cyan); width: 14px; flex: none; }
+  aside .add { margin: 10px; }
+  .btn { background: transparent; color: var(--text); border: 1px solid rgba(232, 230, 255, .25); border-radius: 6px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn.primary { border: 0; background: linear-gradient(90deg, var(--pink), var(--purple) 55%, var(--cyan)); font-weight: 600; }
+  .btn.primary:hover { color: #fff; filter: brightness(1.1); }
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .screen { flex: 1; position: relative; min-height: 0; background: radial-gradient(ellipse at 50% 120%, #3a0f5c 0%, #120830 50%, var(--bg) 100%); }
+  .screen canvas, .screen video { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .screen video { object-fit: contain; background: #000; display: none; }
+  .screen.video video { display: block; }
+  .screen.video canvas { display: none; }
+  .now { position: absolute; left: 18px; bottom: 14px; text-shadow: 0 0 10px rgba(0, 0, 0, .8); pointer-events: none; }
+  .now .t { font-size: 20px; font-weight: 700; }
+  .now .a { font-size: 13px; color: var(--cyan); letter-spacing: 1px; }
+  .controls { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--panel); border-top: 1px solid var(--line); }
+  .round { width: 38px; height: 38px; border-radius: 50%; padding: 0; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+  .play { width: 46px; height: 46px; font-size: 18px; box-shadow: 0 0 16px rgba(255, 47, 179, .5); }
+  .time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; width: 44px; text-align: center; }
+  input[type=range] { accent-color: var(--pink); }
+  #seek { flex: 1; }
+  #vol { width: 90px; }
+</style>
+</head>
+<body>
+  <aside>
+    <h3>Playlista</h3>
+    <ul id="list"></ul>
+    <button class="btn primary add" id="addBtn">Dodaj pliki…</button>
+    <input type="file" id="fileInput" accept="audio/*,video/*" multiple hidden>
+  </aside>
+  <main>
+    <div class="screen" id="screen">
+      <canvas id="viz"></canvas>
+      <video id="media" playsinline></video>
+      <div class="now"><div class="t" id="title">—</div><div class="a" id="artist"></div></div>
+    </div>
+    <div class="controls">
+      <button class="btn round" id="prevBtn" title="Poprzedni">⏮︎</button>
+      <button class="btn primary round play" id="playBtn" title="Odtwórz / pauza (Spacja)">▶︎</button>
+      <button class="btn round" id="nextBtn" title="Następny">⏭︎</button>
+      <span class="time" id="cur">0:00</span>
+      <input type="range" id="seek" min="0" max="1000" value="0">
+      <span class="time" id="dur">0:00</span>
+      <span title="Głośność">🔈︎</span>
+      <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8">
+    </div>
+  </main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const media = $('media'), canvas = $('viz'), ctx = canvas.getContext('2d');
+
+  // ---- Audio graph --------------------------------------------------------
+  let ac, master, analyser, mediaNode;
+  function audio() {
+    if (ac) return ac;
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = +$('vol').value;
+    analyser = ac.createAnalyser(); analyser.fftSize = 256; analyser.smoothingTimeConstant = .8;
+    master.connect(analyser).connect(ac.destination);
+    mediaNode = ac.createMediaElementSource(media); mediaNode.connect(master);
+    return ac;
+  }
+
+  // ---- Built-in demo track: a synthwave loop generated live (no audio files needed) ----
+  const demo = {
+    bpm: 104, timer: null, nextTime: 0, step: 0, startedAt: 0, pausedAt: 0, bars: 16,
+    // Am – F – C – G, one bar each
+    chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]],
+    get length() { return this.bars * 4 * 60 / this.bpm; },
+    note(freq, t, dur, type, gain, cutoff) {
+      const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
+      o.type = type; o.frequency.value = freq;
+      f.type = 'lowpass'; f.frequency.value = cutoff;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + dur + .02);
+    },
+    hz: m => 440 * Math.pow(2, (m - 69) / 12),
+    schedule() {
+      const s16 = 60 / this.bpm / 4;
+      while (this.nextTime < ac.currentTime + .12) {
+        const st = this.step % (this.bars * 16), bar = Math.floor(st / 16) % 4, i = st % 16, ch = this.chords[bar], t = this.nextTime;
+        if (i % 2 === 0) this.note(this.hz(ch[0] - 24), t, s16 * 1.8, 'sawtooth', .22, 500);       // driving bass
+        this.note(this.hz(ch[i % 3] + 12 + (i % 8 > 5 ? 12 : 0)), t, s16 * .9, 'square', .06, 2400); // arpeggio
+        if (i === 0) ch.forEach(n => this.note(this.hz(n), t, s16 * 15, 'sawtooth', .035, 1200));   // pad
+        if (i % 4 === 0) this.note(60, t, .18, 'sine', .5, 400);                                     // kick
+        if (i % 8 === 4) this.note(180, t, .12, 'triangle', .18, 3000);                              // snare-ish
+        this.nextTime += s16; this.step++;
+      }
+    },
+    play() { audio(); ac.resume(); this.nextTime = ac.currentTime + .05; this.startedAt = ac.currentTime - this.pausedAt; this.timer = setInterval(() => this.schedule(), 25); },
+    pause() { clearInterval(this.timer); this.timer = null; this.pausedAt = this.time; },
+    stop() { clearInterval(this.timer); this.timer = null; this.pausedAt = 0; this.step = 0; },
+    seek(sec) { this.pausedAt = sec; this.step = Math.floor(sec / (60 / this.bpm / 4)); if (this.timer) { this.pause(); this.play(); } },
+    get time() { return this.timer ? (ac.currentTime - this.startedAt) % this.length : this.pausedAt; },
+  };
+
+  // ---- Playlist -----------------------------------------------------------
+  const items = [{ title: 'Neon na Kablach (demo)', artist: 'Faller Synth · generowane na żywo', demo: true }];
+  let cur = 0, playing = false;
+
+  const q = new URLSearchParams(location.search); // shell can open a file: ?src=<url>&name=<file name>
+  if (q.get('src')) items.unshift({ title: q.get('name') || 'plik', artist: 'Faller\'OS', src: q.get('src'), video: /\.(mp4|webm|ogv|mov)$/i.test(q.get('name') || q.get('src')) });
+
+  function renderList() {
+    const ul = $('list'); ul.innerHTML = '';
+    items.forEach((it, k) => {
+      const li = document.createElement('li');
+      li.className = k === cur ? 'active' : '';
+      const ic = document.createElement('i'); ic.textContent = k === cur && playing ? '▶' : (it.video ? '🎬︎' : '♪');
+      const sp = document.createElement('span'); sp.textContent = it.title;
+      li.append(ic, sp); li.onclick = () => load(k, true);
+      ul.appendChild(li);
+    });
+  }
+
+  function stopAll() { demo.stop(); media.pause(); }
+  function load(k, autoplay) {
+    stopAll();
+    cur = (k + items.length) % items.length;
+    const it = items[cur];
+    $('title').textContent = it.title; $('artist').textContent = it.artist || '';
+    $('screen').classList.toggle('video', !!it.video);
+    if (!it.demo) { media.src = it.src; media.load(); }
+    playing = false;
+    if (autoplay) play(); else update();
+  }
+  function play() {
+    const it = items[cur];
+    audio(); ac.resume();
+    if (it.demo) demo.play(); else media.play().catch(() => {});
+    playing = true; update();
+    // If the browser blocked autoplay, show the play button again instead of a silent "playing" state.
+    setTimeout(() => { if (playing && ac.state !== 'running') { if (it.demo) demo.pause(); playing = false; update(); } }, 400);
+  }
+  function pause() { if (items[cur].demo) demo.pause(); else media.pause(); playing = false; update(); }
+
+  function addFiles(files) {
+    const first = items.length;
+    [...files].filter(f => /^(audio|video)\//.test(f.type)).forEach(f =>
+      items.push({ title: f.name.replace(/\.[^.]+$/, ''), artist: f.type.startsWith('video') ? 'wideo' : 'audio', src: URL.createObjectURL(f), video: f.type.startsWith('video') }));
+    if (items.length > first) load(first, true);
+  }
+
+  // ---- UI ----------------------------------------------------------------
+  const fmt = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
+  const position = () => items[cur].demo ? [ac ? demo.time : 0, demo.length] : [media.currentTime, media.duration];
+  let seeking = false;
+  function update() {
+    $('playBtn').textContent = playing ? '❚❚' : '▶︎';
+    const [t, d] = position();
+    $('cur').textContent = fmt(t); $('dur').textContent = fmt(d);
+    if (!seeking) $('seek').value = d ? Math.round(t / d * 1000) : 0;
+    renderList();
+  }
+  setInterval(() => playing && update(), 250);
+
+  $('playBtn').onclick = () => playing ? pause() : play();
+  $('prevBtn').onclick = () => load(cur - 1, playing);
+  $('nextBtn').onclick = () => load(cur + 1, playing);
+  $('seek').oninput = () => { seeking = true; };
+  $('seek').onchange = e => {
+    seeking = false;
+    const [, d] = position(), sec = e.target.value / 1000 * d;
+    if (items[cur].demo) { audio(); demo.seek(sec); } else if (isFinite(d)) media.currentTime = sec;
+    update();
+  };
+  $('vol').oninput = e => { if (master) master.gain.value = +e.target.value; };
+  media.addEventListener('ended', () => load(cur + 1, true));
+  media.addEventListener('loadedmetadata', update);
+  $('addBtn').onclick = () => $('fileInput').click();
+  $('fileInput').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+  document.body.addEventListener('dragover', e => e.preventDefault());
+  document.body.addEventListener('drop', e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+  window.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); playing ? pause() : play(); } });
+
+  // ---- Visualizer: neon sun with stripes, spectrum bars on a perspective grid ----
+  const bins = new Uint8Array(128);
+  function draw(now) {
+    const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (analyser && playing) analyser.getByteFrequencyData(bins); else bins.fill(0);
+    const bass = (bins[2] + bins[3] + bins[4]) / 765;
+    const horizon = h * .62, cx = w / 2;
+
+    // Sun
+    const r = Math.min(w, h) * (.22 + bass * .03);
+    const sg = ctx.createLinearGradient(0, horizon - r, 0, horizon);
+    sg.addColorStop(0, '#ffe066'); sg.addColorStop(1, '#ff2f7a');
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, horizon, r, Math.PI, 0); ctx.clip();
+    ctx.shadowColor = '#ff2fb3'; ctx.shadowBlur = 40;
+    ctx.fillStyle = sg; ctx.fillRect(cx - r, horizon - r, r * 2, r);
+    ctx.fillStyle = '#1a0838';
+    for (let i = 0; i < 6; i++) { const y = horizon - r * .45 + i * r * .085; ctx.fillRect(cx - r, y, r * 2, 2 + i * 1.4); }
+    ctx.restore();
+
+    // Spectrum bars standing on the horizon
+    const n = 48, bw = w / n;
+    for (let i = 0; i < n; i++) {
+      const v = bins[Math.floor(Math.pow(i / n, 1.5) * 80) + 1] / 255;
+      const bh = v * h * .45;
+      const t = i / n;
+      ctx.fillStyle = t < .5 ? `rgba(255,47,179,${.35 + v * .6})` : `rgba(34,228,255,${.35 + v * .6})`;
+      ctx.fillRect(i * bw + 2, horizon - bh, bw - 4, bh);
+    }
+
+    // Floor grid moving toward the viewer
+    ctx.fillStyle = '#0b0620'; ctx.fillRect(0, horizon, w, h - horizon);
+    ctx.strokeStyle = 'rgba(255,47,179,.55)'; ctx.lineWidth = 1;
+    for (let i = -14; i <= 14; i++) { ctx.beginPath(); ctx.moveTo(cx + i * 30, horizon); ctx.lineTo(cx + i * 200, h); ctx.stroke(); }
+    const off = ((now || 0) / (playing ? 900 : 4000)) % 1;
+    for (let k = 0; k < 10; k++) { const y = horizon + Math.pow((k + off) / 10, 2) * (h - horizon); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+    requestAnimationFrame(draw);
+  }
+
+  // Messages from the Faller'OS shell: open a file, follow the top-bar volume.
+  // A file with no content (e.g. the seeded Muzyka/synthwave_mix.mp3) plays the built-in demo under its name.
+  window.addEventListener('message', e => {
+    const m = e.data || {};
+    if (m.type === 'faller:volume') { $('vol').value = m.value; if (master) master.gain.value = m.value; }
+    if (m.type !== 'faller:open') return;
+    const video = /\.(mp4|webm|ogv|mov)$/i.test(m.name || '');
+    const it = m.src
+      ? { title: m.name.replace(/\.[^.]+$/, ''), artist: video ? 'wideo' : 'audio', src: m.src, video }
+      : { title: m.name.replace(/\.[^.]+$/, ''), artist: 'pusty plik · gra demo Faller Synth', demo: true };
+    items.unshift(it);
+    load(0, true);
+  });
+
+  load(0, false);
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
